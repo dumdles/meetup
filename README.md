@@ -19,7 +19,8 @@ Built with **Next.js** (App Router), **Supabase** (Postgres) and hosted on **Ver
 
 - The browser never talks to the database directly. All reads and writes go through the API routes in `src/app/api`, which run on Vercel.
 - When you join a group, the server gives your browser a random secret ("token"), which is kept in the browser's local storage. Only a scrambled copy (a hash) is stored in the database. The token proves who you are when you save times.
-- Row Level Security is switched on for every table with no rules, so Supabase's public API can't read anything.
+- The server logs in as `meetup_app`, a database user that can only reach the `meetup` schema.
+- Row Level Security is switched on for every table, with a rule that only lets `meetup_app` in. Supabase's public API can't read anything.
 
 ```
 src/
@@ -31,12 +32,12 @@ src/
     api/…                     Server routes
   components/                 Screens and the drag-to-select grid
   lib/                        Time maths, "best time" ranking, database helpers
-supabase/migrations/          Database tables (run once in Supabase)
+supabase/migrations/          Database tables, in the `meetup` schema (run once in Supabase)
 ```
 
 ## Run it on your computer
 
-You need Node.js 20+ and a Postgres database. A free Supabase project works, or a local Postgres.
+You need Node.js 20+ and a Postgres database. The easiest is to use the same `DATABASE_URL` as production (see below). For a local Postgres, run `supabase/migrations/0001_init.sql`, give `meetup_app` a password, and connect as `meetup_app`.
 
 ```bash
 npm install
@@ -50,16 +51,29 @@ Open http://localhost:3000.
 
 ### 1. Supabase (the database)
 
-1. Go to [supabase.com](https://supabase.com) and create a new project.
-   - **Region:** Southeast Asia (Singapore), so it's close to you.
-   - Save the **database password** somewhere safe. You'll need it in a moment.
-2. In the project, open **SQL Editor**, then **New query**.
-3. Paste everything from [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and press **Run**. This creates the tables.
-4. Click **Connect** (top of the dashboard), then choose the **Transaction pooler** connection string. It looks like:
+Meetup shares the **portfolio-tracker** Supabase project (Singapore), because the free plan only allows 2 projects. To keep the two apps apart:
+
+- Meetup's tables live in their own **`meetup` schema** (a separate folder inside the database).
+- The app logs in as its own **`meetup_app`** user. That user can only see the `meetup` schema. It gets "permission denied" on everything else, including the portfolio tables.
+
+The tables and the `meetup_app` user are already created (from [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)). To finish:
+
+1. **Give `meetup_app` a password.** In the Supabase dashboard, open **portfolio-tracker → SQL Editor → New query**, and run:
+   ```sql
+   alter role meetup_app with password 'PUT-A-LONG-RANDOM-PASSWORD-HERE';
    ```
-   postgresql://postgres.abcdefgh:[YOUR-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
+   Use only letters and numbers (30+ characters), so it works inside a URL. Save it somewhere safe.
+2. **Build the connection string.** Click **Connect** (top of the dashboard) and copy the **Transaction pooler** string. It looks like:
    ```
-   Replace `[YOUR-PASSWORD]` with your database password. This full line is your `DATABASE_URL`. Keep it secret.
+   postgresql://postgres.uetiifiykrlhnobbvcbz:[YOUR-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
+   ```
+   Change two things:
+   - `postgres.uetiifiykrlhnobbvcbz` → `meetup_app.uetiifiykrlhnobbvcbz`
+   - `[YOUR-PASSWORD]` → the password from step 1
+
+   The result is your `DATABASE_URL`. Keep it secret. Don't use the main `postgres` login here: it can see your finance data, and it won't find Meetup's tables anyway.
+
+**Starting fresh in a new Supabase project instead?** Paste all of `0001_init.sql` into the SQL Editor and run it, then follow the two steps above.
 
 ### 2. Vercel (the website)
 
