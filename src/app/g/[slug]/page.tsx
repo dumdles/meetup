@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { GroupClient } from "@/components/GroupClient";
 import { PageLoading } from "@/components/ui";
 import { getGroupPreview, peopleLine } from "@/lib/preview";
+import { DynamicMarker } from "@/components/DynamicMarker";
+import { PageTransition } from "@/components/PageTransition";
 
 // What chat apps show when someone pastes a group link.
 export async function generateMetadata({ params }: PageProps<"/g/[slug]">): Promise<Metadata> {
@@ -26,9 +28,14 @@ export async function generateMetadata({ params }: PageProps<"/g/[slug]">): Prom
 
 export default function GroupPage({ params }: PageProps<"/g/[slug]">) {
   return (
-    <Suspense fallback={<PageLoading />}>
-      <Group params={params} />
-    </Suspense>
+    <>
+      <DynamicMarker />
+      <PageTransition>
+        <Suspense fallback={<PageLoading wide />}>
+          <Group params={params} />
+        </Suspense>
+      </PageTransition>
+    </>
   );
 }
 

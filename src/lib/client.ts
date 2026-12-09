@@ -12,6 +12,13 @@ export type Identity = {
 };
 
 const KEY = "meetup:identities";
+/** Fired on `window` whenever this device's groups change. `detail.source` is "local" or "sync". */
+export const IDENTITIES_EVENT = "meetup:identities";
+
+function writeIdentities(all: Record<string, Identity>, source: "local" | "sync" = "local") {
+  localStorage.setItem(KEY, JSON.stringify(all));
+  window.dispatchEvent(new CustomEvent(IDENTITIES_EVENT, { detail: { source } }));
+}
 
 export function getIdentities(): Record<string, Identity> {
   try {
@@ -30,21 +37,48 @@ export function getIdentity(slug: string): Identity | null {
 export function saveIdentity(id: Identity) {
   const all = getIdentities();
   all[id.slug] = id;
-  localStorage.setItem(KEY, JSON.stringify(all));
+  writeIdentities(all);
 }
 
 export function updateGroupName(slug: string, groupName: string) {
   const all = getIdentities();
   if (all[slug] && all[slug].groupName !== groupName) {
     all[slug].groupName = groupName;
-    localStorage.setItem(KEY, JSON.stringify(all));
+    writeIdentities(all);
   }
 }
 
 export function removeIdentity(slug: string) {
   const all = getIdentities();
+  if (!all[slug]) return;
   delete all[slug];
-  localStorage.setItem(KEY, JSON.stringify(all));
+  writeIdentities(all);
+}
+
+export type SyncNotice =
+  | { kind: "gone"; slug: string }
+  | { kind: "other-account"; slug: string; groupName: string; memberName: string }
+  | { kind: "switched"; slug: string; groupName: string; from: string; to: string };
+
+export type SyncResult = {
+  memberships: { slug: string; groupName: string; memberId: string; memberName: string; token?: string }[];
+  notices: SyncNotice[];
+};
+
+/** Merge what the account knows into this device's groups. */
+export function applySync(res: SyncResult) {
+  const all = getIdentities();
+  for (const n of res.notices) if (n.kind === "gone") delete all[n.slug];
+  for (const m of res.memberships) {
+    const cur = all[m.slug];
+    if (m.token) {
+      all[m.slug] = { slug: m.slug, groupName: m.groupName, memberId: m.memberId, memberName: m.memberName, token: m.token, joinedAt: cur?.joinedAt ?? Date.now() };
+    } else if (cur && cur.memberId === m.memberId) {
+      cur.groupName = m.groupName;
+      cur.memberName = m.memberName;
+    }
+  }
+  writeIdentities(all, "sync");
 }
 
 export class ApiError extends Error {
@@ -111,6 +145,11 @@ export async function shareOrCopy(data: { title: string; text: string; url: stri
  * returned function once a form has been sent: `reset` then runs as soon as the page
  * is hidden, so the form is empty next time. A half-written draft is left alone.
  */
+/** Close a pop-up when its page is hidden (Next.js keeps visited pages alive), so it never comes back open. */
+export function useCloseOnHide(setOpen: (open: boolean) => void) {
+  useLayoutEffect(() => () => setOpen(false), [setOpen]);
+}
+
 export function useResetWhenHidden(reset: () => void) {
   const pending = useRef(false);
   const latest = useRef(reset);
@@ -128,4 +167,13 @@ export function useResetWhenHidden(reset: () => void) {
   return useCallback(() => {
     pending.current = true;
   }, []);
+}
+
+/** A quick side-to-side shake, for "that didn't work". Skipped when the device asks for less motion. */
+export function shake(el: Element | null) {
+  if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el.animate(
+    [{ transform: "none" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "none" }],
+    { duration: 420, easing: "ease-out" },
+  );
 }

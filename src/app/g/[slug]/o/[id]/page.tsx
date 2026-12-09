@@ -4,6 +4,8 @@ import { OutingClient } from "@/components/OutingClient";
 import { PageLoading } from "@/components/ui";
 import { getOutingPreview } from "@/lib/preview";
 import { formatDateRange, formatDay, formatDuration, formatTimeRange, parseKey } from "@/lib/time";
+import { DynamicMarker } from "@/components/DynamicMarker";
+import { PageTransition } from "@/components/PageTransition";
 
 // What chat apps show when someone pastes an outing link.
 export async function generateMetadata({ params }: PageProps<"/g/[slug]/o/[id]">): Promise<Metadata> {
@@ -35,9 +37,14 @@ export async function generateMetadata({ params }: PageProps<"/g/[slug]/o/[id]">
 
 export default function OutingPage({ params }: PageProps<"/g/[slug]/o/[id]">) {
   return (
-    <Suspense fallback={<PageLoading />}>
-      <OutingLoader params={params} />
-    </Suspense>
+    <>
+      <DynamicMarker />
+      <PageTransition>
+        <Suspense fallback={<PageLoading wide />}>
+          <OutingLoader params={params} />
+        </Suspense>
+      </PageTransition>
+    </>
   );
 }
 
