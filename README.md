@@ -65,7 +65,7 @@ The tables and the `meetup_app` user are already created (from [`supabase/migrat
    Use only letters and numbers (30+ characters), so it works inside a URL. Save it somewhere safe.
 2. **Build the connection string.** Click **Connect** (top of the dashboard) and copy the **Transaction pooler** string. It looks like:
    ```
-   postgresql://postgres.uetiifiykrlhnobbvcbz:[YOUR-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
+   postgresql://postgres.uetiifiykrlhnobbvcbz:[YOUR-PASSWORD]@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres
    ```
    Change two things:
    - `postgres.uetiifiykrlhnobbvcbz` → `meetup_app.uetiifiykrlhnobbvcbz`
