@@ -1,5 +1,6 @@
 "use client";
 // Browser-only helpers: who you are in each group (kept on this device) and API calls.
+import { useCallback, useLayoutEffect, useRef } from "react";
 
 export type Identity = {
   slug: string;
@@ -103,4 +104,28 @@ export async function shareOrCopy(data: { title: string; text: string; url: stri
   } catch {
     return "failed";
   }
+}
+
+/**
+ * Next.js keeps the last few pages alive in the background, forms and all. Call the
+ * returned function once a form has been sent: `reset` then runs as soon as the page
+ * is hidden, so the form is empty next time. A half-written draft is left alone.
+ */
+export function useResetWhenHidden(reset: () => void) {
+  const pending = useRef(false);
+  const latest = useRef(reset);
+  useLayoutEffect(() => {
+    latest.current = reset;
+  });
+  useLayoutEffect(
+    () => () => {
+      if (!pending.current) return;
+      pending.current = false;
+      latest.current();
+    },
+    [],
+  );
+  return useCallback(() => {
+    pending.current = true;
+  }, []);
 }

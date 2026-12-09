@@ -1,13 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Inter } from "next/font/google";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const bricolage = Bricolage_Grotesque({ variable: "--font-bricolage", subsets: ["latin"] });
 
+const description = "Find a time that works for everyone. No accounts, just your name.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
   title: { default: "Meetup", template: "%s · Meetup" },
-  description: "Find a time that works for everyone. No accounts, just your name.",
+  description,
+  applicationName: "Meetup",
+  openGraph: { siteName: "Meetup", type: "website", title: "Meetup", description },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
