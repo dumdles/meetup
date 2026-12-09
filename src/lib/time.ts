@@ -78,8 +78,9 @@ export function formatMinutes(min: number, withSuffix = true) {
   return mm === 0 ? `${h12}${suffix}` : `${h12}:${pad(mm)}${suffix}`;
 }
 
-/** "7–9pm", "11am–1pm" */
+/** "7–9pm", "11am–1pm", "8pm–midnight" */
 export function formatTimeRange(start: number, end: number) {
+  if (end % 1440 === 0 && end !== start) return `${formatMinutes(start)}–midnight`;
   const sameHalf = Math.floor((start % 1440) / 720) === Math.floor((end % 1440) / 720) && end % 1440 !== 0;
   return `${formatMinutes(start, !sameHalf)}–${formatMinutes(end)}`;
 }

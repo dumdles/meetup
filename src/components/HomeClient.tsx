@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, getIdentities, saveIdentity, type Identity } from "@/lib/client";
+import { api, ApiError, getIdentities, saveIdentity, useResetWhenHidden, type Identity } from "@/lib/client";
 import type { Member } from "@/lib/outing";
 import { PinField } from "./PinField";
 import { Icon, TopBar } from "./ui";
@@ -18,6 +18,13 @@ export function HomeClient() {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const resetWhenHidden = useResetWhenHidden(() => {
+    setGroupName("");
+    setPinOn(false);
+    setPin("");
+    setError("");
+    setBusy(false);
+  });
 
   useEffect(() => {
     const all = Object.values(getIdentities()).sort((a, b) => b.joinedAt - a.joinedAt);
@@ -41,6 +48,7 @@ export function HomeClient() {
         token: res.token,
         joinedAt: Date.now(),
       });
+      resetWhenHidden();
       router.push(`/g/${res.group.slug}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");

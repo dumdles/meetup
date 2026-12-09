@@ -1,8 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, deviceTimeZone, getIdentity, type Identity } from "@/lib/client";
+import { api, ApiError, deviceTimeZone, getIdentity, useResetWhenHidden, type Identity } from "@/lib/client";
 import { addDays, daysBetween, formatDuration, formatMinutes, todayIn } from "@/lib/time";
+import { DateRangePicker, SelectField } from "./pickers";
 import { BackLink, PageLoading, TopBar } from "./ui";
 
 const WINDOWS = [
@@ -14,6 +15,8 @@ const WINDOWS = [
 
 const DURATIONS = [60, 120, 180, 240];
 const TIMES = Array.from({ length: 49 }, (_, i) => i * 30);
+const START_OPTIONS = TIMES.slice(0, -1).map((t) => ({ value: t, label: formatMinutes(t) }));
+const END_OPTIONS = TIMES.slice(1).map((t) => ({ value: t, label: t === 1440 ? "Midnight" : formatMinutes(t) }));
 
 function weekend(today: string) {
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay(); // 0 = Sunday
@@ -37,6 +40,18 @@ export function NewOutingClient({ slug }: { slug: string }) {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const resetWhenHidden = useResetWhenHidden(() => {
+    setTitle("");
+    setNotes("");
+    setStartDate("");
+    setEndDate("");
+    setWindowId("evening");
+    setDayStart(1080);
+    setDayEnd(1380);
+    setDuration(120);
+    setError("");
+    setBusy(false);
+  });
 
   useEffect(() => {
     const id = getIdentity(slug);
@@ -50,8 +65,9 @@ export function NewOutingClient({ slug }: { slug: string }) {
     setMe(id);
     setTz(zone);
     setToday(t);
-    setStartDate(t);
-    setEndDate(addDays(t, 6));
+    // Keep a half-written draft's dates, unless they are now in the past.
+    setStartDate((s) => (s && s >= t ? s : t));
+    setEndDate((e) => (e && e >= t ? e : addDays(t, 6)));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [slug, router]);
 
@@ -94,6 +110,7 @@ export function NewOutingClient({ slug }: { slug: string }) {
         token: me!.token,
         body: { title, notes, startDate, endDate, dayStart, dayEnd, duration, timezone: tz },
       });
+      resetWhenHidden();
       router.push(`/g/${slug}/o/${res.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
@@ -135,30 +152,17 @@ export function NewOutingClient({ slug }: { slug: string }) {
               </button>
             ))}
           </div>
-          <div className="two-col" style={{ marginTop: 6 }}>
-            <div className="field">
-              <label htmlFor="from" className="small muted">
-                From
-              </label>
-              <input
-                id="from"
-                type="date"
-                className="input"
-                value={startDate}
-                min={today}
-                onChange={(e) => {
-                  setStartDate(e.target.value);
-                  if (endDate < e.target.value) setEndDate(e.target.value);
-                }}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="to" className="small muted">
-                To
-              </label>
-              <input id="to" type="date" className="input" value={endDate} min={startDate} max={startDate ? addDays(startDate, 27) : undefined} onChange={(e) => setEndDate(e.target.value)} required />
-            </div>
+          <div style={{ marginTop: 6 }}>
+            <DateRangePicker
+              id="dates"
+              start={startDate}
+              end={endDate}
+              min={today}
+              onChange={(s, e) => {
+                setStartDate(s);
+                setEndDate(e);
+              }}
+            />
           </div>
         </fieldset>
 
@@ -182,25 +186,13 @@ export function NewOutingClient({ slug }: { slug: string }) {
                 <label htmlFor="ds" className="small muted">
                   Earliest
                 </label>
-                <select id="ds" className="input" value={dayStart} onChange={(e) => setTimes(Number(e.target.value), dayEnd)}>
-                  {TIMES.slice(0, -1).map((t) => (
-                    <option key={t} value={t}>
-                      {formatMinutes(t)}
-                    </option>
-                  ))}
-                </select>
+                <SelectField id="ds" icon="clock" value={dayStart} options={START_OPTIONS} onChange={(v) => setTimes(v, dayEnd)} />
               </div>
               <div className="field">
                 <label htmlFor="de" className="small muted">
                   Latest
                 </label>
-                <select id="de" className="input" value={dayEnd} onChange={(e) => setTimes(dayStart, Number(e.target.value))}>
-                  {TIMES.slice(1).map((t) => (
-                    <option key={t} value={t}>
-                      {t === 1440 ? "Midnight" : formatMinutes(t)}
-                    </option>
-                  ))}
-                </select>
+                <SelectField id="de" icon="clock" value={dayEnd} options={END_OPTIONS} onChange={(v) => setTimes(dayStart, v)} />
               </div>
             </div>
           ) : (
