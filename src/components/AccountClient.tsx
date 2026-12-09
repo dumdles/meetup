@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { getIdentities, IDENTITIES_EVENT, type Identity } from "@/lib/client";
 import { AccountAvatar, useAccount } from "./account";
-import { useConfirm, useToast } from "./overlays";
+import { Sheet, useConfirm, useToast } from "./overlays";
 import { BackLink, GoogleLogo, Icon, PageLoading, TopBar } from "./ui";
 
 /** Only allow going back to a page on this site. */
@@ -17,6 +17,15 @@ const OAUTH_ERRORS: Record<string, string> = {
   account_not_linked: "That email already has a Meetup password. Sign in with your email and password instead.",
   access_denied: "Google sign-in was cancelled.",
 };
+
+/** Problems that can come back after "Connect Google". */
+const LINK_ERRORS: Record<string, string> = {
+  access_denied: "Connecting Google was cancelled.",
+  account_already_linked_to_different_user: "That Google account is already used by another Meetup account. Sign in with Google to use that one, or pick a different Google account.",
+  unable_to_link_account: "Couldn't connect that Google account. Please try again.",
+};
+
+type Methods = { password: boolean; google: boolean };
 
 export function AccountClient() {
   const { config, status, user } = useAccount();
@@ -231,13 +240,30 @@ function SignInPanel({ next, oauthError, google, passwordReset }: { next: string
 // ---------- Signed in ----------
 
 function SignedIn() {
-  const { user, notices, refresh, sync, lastSynced } = useAccount();
+  const { config, user, notices, refresh, sync, lastSynced } = useAccount();
   const router = useRouter();
   const params = useSearchParams();
   const confirm = useConfirm();
   const toast = useToast();
   const [groups, setGroups] = useState<Identity[]>([]);
   const [error, setError] = useState("");
+  const [methods, setMethods] = useState<Methods | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  // Which ways to sign in this account has.
+  useEffect(() => {
+    let live = true;
+    authClient()
+      .listAccounts()
+      .then(({ data }) => {
+        if (!live || !data) return;
+        setMethods({ password: data.some((a) => a.providerId === "credential"), google: data.some((a) => a.providerId === "google") });
+      });
+    return () => {
+      live = false;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     const read = () => setGroups(Object.values(getIdentities()).sort((a, b) => b.joinedAt - a.joinedAt));
@@ -246,11 +272,14 @@ function SignedIn() {
     return () => window.removeEventListener(IDENTITIES_EVENT, read);
   }, []);
 
+  // Coming back from Google, or from signing in.
   useEffect(() => {
-    if (params.get("welcome")) {
-      toast("Signed in. Your groups are saved.", { tone: "success" });
-      router.replace("/account", { scroll: false });
-    }
+    const linkError = params.get("error");
+    if (params.get("welcome")) toast("Signed in. Your groups are saved.", { tone: "success" });
+    else if (params.get("linked") === "google") toast("Google connected. You can now sign in with it.", { tone: "success" });
+    else if (linkError) toast(LINK_ERRORS[linkError] ?? "Couldn't connect Google. Please try again.", { tone: "error" });
+    else return;
+    router.replace("/account", { scroll: false });
   }, [params, router, toast]);
 
   if (!user) return null;
@@ -267,19 +296,15 @@ function SignedIn() {
     toast("Signed out");
   }
 
-  async function deleteAccount() {
-    const ok = await confirm({
-      title: "Delete your account?",
-      message: "Your groups stay on this device and your friends keep seeing you, but they won't be saved to an account any more. This can't be undone.",
-      confirmLabel: "Delete account",
-      danger: true,
-    });
-    if (!ok) return;
+  async function connectGoogle() {
+    setConnecting(true);
     setError("");
-    const { error: err } = await authClient().deleteUser({});
-    if (err) return setError(authErrorMessage(err));
-    await refresh();
-    toast("Account deleted");
+    const { error: err } = await authClient().linkSocial({ provider: "google", callbackURL: "/account?linked=google", errorCallbackURL: "/account" });
+    if (err) {
+      setError(authErrorMessage(err));
+      setConnecting(false);
+    }
+    // Otherwise the browser is on its way to Google.
   }
 
   return (
@@ -324,6 +349,51 @@ function SignedIn() {
         )}
       </section>
 
+      {methods && (methods.password || methods.google || config.google) && (
+        <section className="card" style={{ gap: 4 }} aria-labelledby="methods-title">
+          <h2 id="methods-title" className="eyebrow" style={{ fontFamily: "inherit", marginBottom: 6 }}>
+            Ways to sign in
+          </h2>
+          {methods.password && (
+            <div className="method-row">
+              <span className="method-icon">
+                <Icon name="mail" size={20} />
+              </span>
+              <span className="stack" style={{ gap: 0, minWidth: 0, flex: 1 }}>
+                <strong>Email and password</strong>
+                <span className="tiny muted" style={{ overflowWrap: "anywhere" }}>
+                  {user.email}
+                </span>
+              </span>
+              <span className="badge mint">
+                <Icon name="check" size={12} stroke={3} /> On
+              </span>
+            </div>
+          )}
+          {(methods.google || config.google) && (
+            <div className="method-row">
+              <span className="method-icon">
+                <GoogleLogo size={20} />
+              </span>
+              <span className="stack" style={{ gap: 0, minWidth: 0, flex: 1 }}>
+                <strong>Google</strong>
+                <span className="tiny muted">{methods.google ? "Connected" : "Sign in with one tap next time"}</span>
+              </span>
+              {methods.google ? (
+                <span className="badge mint">
+                  <Icon name="check" size={12} stroke={3} /> On
+                </span>
+              ) : (
+                <button type="button" className="btn small" onClick={connectGoogle} disabled={connecting}>
+                  {connecting ? <span className="spinner" aria-hidden="true" /> : null}
+                  {connecting ? "Opening Google…" : "Connect"}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
       {notices.length > 0 && (
         <section className="stack" style={{ gap: 8 }}>
           {notices.map((n) =>
@@ -350,10 +420,84 @@ function SignedIn() {
           <Icon name="logout" size={20} />
           Sign out
         </button>
-        <button type="button" className="btn ghost block danger" onClick={deleteAccount}>
-          Delete account
-        </button>
       </div>
+
+      <section className="danger-zone" aria-labelledby="delete-title">
+        <div className="stack" style={{ gap: 2 }}>
+          <strong id="delete-title">Delete account</strong>
+          <span className="small muted">Removes your account and its sign-ins. Your groups stay on this device.</span>
+        </div>
+        <button type="button" className="btn small danger" onClick={() => setDeleteOpen(true)}>
+          <Icon name="trash" size={16} />
+          Delete
+        </button>
+      </section>
+
+      <DeleteAccountSheet open={deleteOpen} onOpenChange={setDeleteOpen} needsPassword={!!methods?.password} />
     </div>
+  );
+}
+
+/** Asks once more (and for the password, if the account has one) before deleting. */
+function DeleteAccountSheet({ open, onOpenChange, needsPassword }: { open: boolean; onOpenChange: (open: boolean) => void; needsPassword: boolean }) {
+  const { refresh } = useAccount();
+  const toast = useToast();
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  function openChange(o: boolean) {
+    if (!o) {
+      setPassword("");
+      setError("");
+    }
+    onOpenChange(o);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (needsPassword && !password) return setError("Enter your password to confirm.");
+    setBusy(true);
+    setError("");
+    const { error: err } = await authClient().deleteUser(needsPassword ? { password } : {});
+    setBusy(false);
+    if (err) {
+      return setError(err.code === "INVALID_PASSWORD" ? "That password isn't right." : authErrorMessage(err));
+    }
+    openChange(false);
+    await refresh();
+    toast("Account deleted. Your groups are still on this device.", { icon: "check" });
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={openChange} title="Delete your account?">
+      <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
+        <ul className="delete-facts">
+          <li>Your account and its sign-ins are removed for good.</li>
+          <li>Your groups stay on this device, and friends still see you in them.</li>
+          <li>You can make a new account any time, for example with Google.</li>
+        </ul>
+        {needsPassword && (
+          <div className="field">
+            <label htmlFor="delete-pw">Your password</label>
+            <input id="delete-pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+          </div>
+        )}
+        {error && (
+          <p className="error shake" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="confirm-actions">
+          <button type="button" className="btn" onClick={() => openChange(false)}>
+            Cancel
+          </button>
+          <button type="submit" className="btn danger-solid" disabled={busy}>
+            {busy && <span className="spinner" aria-hidden="true" />}
+            Delete account
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
