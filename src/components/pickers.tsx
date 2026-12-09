@@ -4,7 +4,8 @@
 import { DayPicker, type DateRange } from "@daypicker/react";
 import "@daypicker/react/style.css";
 import { Popover, Select } from "radix-ui";
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
+import { useCloseOnHide } from "@/lib/client";
 import { addDays, daysBetween, formatDay } from "@/lib/time";
 import { Icon } from "./ui";
 
@@ -15,11 +16,6 @@ function toDate(s: string) {
 
 function toStr(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/** Close a pop-up when its page is hidden (Next.js keeps visited pages alive), so it never comes back open. */
-function useCloseOnHide(setOpen: (open: boolean) => void) {
-  useLayoutEffect(() => () => setOpen(false), [setOpen]);
 }
 
 function rangeLabel(start: string, end: string) {
@@ -101,6 +97,72 @@ export function DateRangePicker({
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/**
+ * The same range picker, laid out flat on the page (used on wide screens).
+ * Tap a start day, then an end day. Changes apply straight away.
+ */
+export function InlineRangeCalendar({
+  start,
+  end,
+  min,
+  maxDays = 28,
+  months = 2,
+  onChange,
+}: {
+  start: string;
+  end: string;
+  min: string;
+  maxDays?: number;
+  months?: number;
+  onChange: (start: string, end: string) => void;
+}) {
+  // After the first tap the range is one day long; the next tap sets the end.
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const picking = anchor !== null && start === anchor && end === anchor;
+  const lastAllowed = picking ? addDays(anchor, maxDays - 1) : "";
+
+  function tap(day: Date) {
+    const d = toStr(day);
+    if (picking && d >= anchor) {
+      onChange(anchor, d);
+      setAnchor(null);
+    } else {
+      onChange(d, d);
+      setAnchor(d);
+    }
+  }
+
+  return (
+    <div className="date-pop date-inline">
+      <DayPicker
+        mode="range"
+        selected={start ? { from: toDate(start), to: picking ? undefined : toDate(end) } : undefined}
+        onSelect={(_, day) => tap(day)}
+        numberOfMonths={months}
+        weekStartsOn={1}
+        showOutsideDays={months === 1}
+        fixedWeeks
+        defaultMonth={start ? toDate(start) : toDate(min)}
+        startMonth={toDate(min)}
+        disabled={[{ before: toDate(min) }, ...(picking ? [{ after: toDate(lastAllowed) }] : [])]}
+      />
+      <p className="small date-inline-foot" aria-live="polite">
+        {picking ? (
+          <>
+            <strong>{formatDay(start)}</strong> – now tap the last day, or keep just this one.
+          </>
+        ) : start ? (
+          <>
+            <strong>{rangeLabel(start, end)}</strong>. Tap a day to start over.
+          </>
+        ) : (
+          "Tap a start day."
+        )}
+      </p>
+    </div>
   );
 }
 

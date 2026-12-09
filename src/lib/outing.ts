@@ -1,7 +1,8 @@
 // Shared types and the "best time" maths. Used by both browser and server.
 import { SLOT_MINUTES, listDates, slotKey } from "./time";
 
-export type Member = { id: string; name: string; color: number; hasPin: boolean };
+/** `hasAccount`: this member is saved to an account, so it can be recovered on another device. */
+export type Member = { id: string; name: string; color: number; hasPin: boolean; hasAccount?: boolean };
 
 export type Outing = {
   id: string;
@@ -22,7 +23,8 @@ export type Outing = {
 export type OutingSummary = Outing & { responded: string[] };
 
 export type GroupData = {
-  group: { slug: string; name: string };
+  /** `organiserId`: who can rename the group, remove people or delete it. */
+  group: { slug: string; name: string; organiserId: string | null };
   members: Member[];
   outings: OutingSummary[];
 };

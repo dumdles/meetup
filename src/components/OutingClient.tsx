@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, deviceTimeZone, getIdentity, shareOrCopy, type Identity } from "@/lib/client";
 import { bestWindows, joinNames, slotCounts, type Member, type OutingData, type Window } from "@/lib/outing";
 import { SLOT_MINUTES, dayParts, formatDateRange, formatDay, formatDuration, formatMinutes, formatTimeRange, parseKey, shortZoneName, slotKey, zonedToUtc } from "@/lib/time";
+import { confetti } from "@/lib/confetti";
 import { AvailabilityGrid } from "./AvailabilityGrid";
+import { useConfirm, useToast } from "./overlays";
 import { Avatar, BackLink, ErrorState, Icon, PageLoading, TopBar } from "./ui";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -28,6 +30,10 @@ export function OutingClient({ slug, id }: { slug: string; id: string }) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mineRef = useRef(mine);
   const bestRef = useRef<HTMLDivElement>(null);
+  // The locked-in time we last saw, to celebrate the moment it gets locked.
+  const lastFinal = useRef<string | null | undefined>(undefined);
+  const confirm = useConfirm();
+  const toast = useToast();
 
   const load = useCallback(
     async (who: Identity) => {
@@ -36,6 +42,8 @@ export function OutingClient({ slug, id }: { slug: string; id: string }) {
         if (d.group.slug !== slug) throw new ApiError(404, "Not found", {});
         setData(d);
         setError(null);
+        if (lastFinal.current === null && d.outing.finalStart) confetti();
+        lastFinal.current = d.outing.finalStart;
         // Take my own slots from the server only on first load, or when nothing is waiting to save.
         if (!loaded.current || !pending.current) {
           const own = d.availability[who.memberId];
@@ -116,7 +124,7 @@ export function OutingClient({ slug, id }: { slug: string; id: string }) {
   const windows = useMemo(() => (data ? bestWindows(data.outing, merged, 3) : []), [data, merged]);
 
   if (error) return <ErrorState title={error.title} message={error.message} retry={error.retry && me ? () => load(me) : undefined} />;
-  if (!data || !me) return <PageLoading />;
+  if (!data || !me) return <PageLoading wide />;
 
   const { outing, members } = data;
   const byId = new Map(members.map((m) => [m.id, m]));
@@ -134,41 +142,53 @@ export function OutingClient({ slug, id }: { slug: string; id: string }) {
     try {
       await api(`/api/outings/${id}/lock`, { method: "POST", token: me!.token, body: { start: slotKey(w.date, w.start), end: slotKey(w.date, w.end) } });
       await load(me!);
+      toast("Locked in. Time to tell the group!", { tone: "success" });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "Couldn't lock it in.");
+      toast(e instanceof ApiError ? e.message : "Couldn't lock it in.", { tone: "error" });
     }
     setBusy(false);
   }
 
   async function unlock() {
-    if (!confirm("Change the time? The group will go back to picking.")) return;
+    const ok = await confirm({
+      title: "Change the time?",
+      message: "The group goes back to picking. Everyone's free times stay as they are.",
+      confirmLabel: "Change it",
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await api(`/api/outings/${id}/lock`, { method: "DELETE", token: me!.token });
       await load(me!);
+      toast("Back to picking");
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "Couldn't change it.");
+      toast(e instanceof ApiError ? e.message : "Couldn't change it.", { tone: "error" });
     }
     setBusy(false);
   }
 
   async function remove() {
-    if (!confirm(`Delete "${outing.title}" for everyone? This can't be undone.`)) return;
+    const ok = await confirm({
+      title: `Delete ${outing.title}?`,
+      message: "This deletes the outing and everyone's free times. You can't undo this.",
+      confirmLabel: "Delete outing",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api(`/api/outings/${id}`, { method: "DELETE", token: me!.token });
-      router.push(`/g/${slug}`);
+      router.push(`/g/${slug}`, { transitionTypes: ["nav-back"] });
+      toast(`${outing.title} was deleted`, { icon: "trash" });
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "Couldn't delete it.");
+      toast(e instanceof ApiError ? e.message : "Couldn't delete it.", { tone: "error" });
     }
   }
 
   async function share(text: string) {
     const r = await shareOrCopy({ title: outing.title, text, url });
-    if (r === "copied") {
-      setNotice("Link copied. Paste it in your group chat.");
-      setTimeout(() => setNotice(""), 3000);
-    }
+    if (r === "copied") toast("Link copied. Paste it in your group chat.", { tone: "success" });
+    else if (r === "failed") toast("Couldn't copy the link", { tone: "error" });
   }
 
   function done() {

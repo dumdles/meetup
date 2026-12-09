@@ -104,9 +104,19 @@ export function checkUuid(id: string, what = "page") {
 
 export async function getGroupBySlug(slug: string) {
   if (!/^[a-z0-9]{6,20}$/.test(slug)) fail(404, "That group doesn't exist.");
-  const [g] = await sql()`select id, slug, name from groups where slug = ${slug}`;
+  // The organiser is whoever created the group; if they left, the longest-standing member.
+  const [g] = await sql()`
+    select g.id, g.slug, g.name, coalesce(g.created_by, (
+      select m.id from members m where m.group_id = g.id order by m.created_at, m.id limit 1
+    )) as organiser_id
+    from groups g where g.slug = ${slug}`;
   if (!g) fail(404, "That group doesn't exist.");
-  return g as unknown as { id: string; slug: string; name: string };
+  return g as unknown as { id: string; slug: string; name: string; organiser_id: string | null };
+}
+
+/** Only the group's organiser may do this. */
+export function requireOrganiser(group: { organiser_id: string | null }, member: { id: string }, action: string) {
+  if (group.organiser_id !== member.id) fail(403, `Only the group's organiser can ${action}.`);
 }
 
 /** The member behind the request's token, who must belong to `groupId`. */
@@ -123,9 +133,9 @@ export async function requireMember(req: Request, groupId: string) {
 
 export async function listMembers(groupId: string): Promise<Member[]> {
   const rows = await sql()`
-    select id, name, color, pin_hash is not null as has_pin
+    select id, name, color, pin_hash is not null as has_pin, user_id is not null as has_account
     from members where group_id = ${groupId} order by created_at`;
-  return rows.map((r) => ({ id: r.id, name: r.name, color: r.color, hasPin: r.has_pin }));
+  return rows.map((r) => ({ id: r.id, name: r.name, color: r.color, hasPin: r.has_pin, hasAccount: r.has_account }));
 }
 
 type OutingRow = Record<string, unknown>;
@@ -163,4 +173,19 @@ export async function getOuting(id: string) {
     outing: toOuting(r),
     group: { id: r.group_id as string, slug: r.group_slug as string, name: r.group_name as string },
   };
+}
+
+/** Save a member to an account, unless that account already has someone in this group. */
+export async function linkIfFree(groupId: string, memberId: string, userId: string) {
+  try {
+    const rows = await sql()`
+      update members set user_id = ${userId}
+      where id = ${memberId} and user_id is null
+        and not exists (select 1 from members where group_id = ${groupId} and user_id = ${userId})
+      returning id`;
+    return rows.length > 0;
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return false; // linked from another device at the same moment
+    throw e;
+  }
 }

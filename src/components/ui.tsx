@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { initials, type Member } from "@/lib/outing";
+import { AccountButton } from "./account";
 
 // ---------- Icons (simple stroke icons) ----------
 
@@ -56,6 +57,44 @@ const paths = {
     </>
   ),
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  alert: <path d="M12 8v5M12 16.5v.5M10.3 3.9L2.6 17.3A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0z" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5" />
+    </>
+  ),
+  cloud: <path d="M7 18h10.5a4.5 4.5 0 0 0 .4-9A6 6 0 0 0 6.3 10.6 3.8 3.8 0 0 0 7 18zM9.5 13.5l2 2 3.5-3.5" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </>
+  ),
+  logout: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" />,
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M4 7l8 6 8-6" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  eyeOff: <path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2" />,
+  crown: <path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z" />,
+  lock: (
+    <>
+      <rect x="4" y="10" width="16" height="11" rx="3" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  refresh: <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />,
+  door: <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h8M14 3l5 2v14l-5 2V3zM11 12h.01" />,
 } as const;
 
 export type IconName = keyof typeof paths;
@@ -119,7 +158,9 @@ export function ThemeToggle() {
   }
   return (
     <button type="button" className="btn icon-btn" onClick={cycle} aria-label={`${label[theme]}. Tap to change.`} title={label[theme]}>
-      <Icon name={icon[theme]} />
+      <span className="icon-swap" key={theme}>
+        <Icon name={icon[theme]} />
+      </span>
     </button>
   );
 }
@@ -127,10 +168,11 @@ export function ThemeToggle() {
 export function TopBar({ left, right }: { left?: ReactNode; right?: ReactNode }) {
   return (
     <header className="topbar">
-      <div className="row">{left ?? <Brand />}</div>
-      <div className="row">
+      <div className="row" style={{ minWidth: 0 }}>{left ?? <Brand />}</div>
+      <div className="row" style={{ gap: 8 }}>
         {right}
         <ThemeToggle />
+        <AccountButton />
       </div>
     </header>
   );
@@ -138,9 +180,21 @@ export function TopBar({ left, right }: { left?: ReactNode; right?: ReactNode })
 
 export function BackLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className="btn icon-btn" aria-label={label} title={label}>
+    <Link href={href} className="btn icon-btn" aria-label={label} title={label} transitionTypes={["nav-back"]}>
       <Icon name="back" />
     </Link>
+  );
+}
+
+/** The Google "G", in its own colours. */
+export function GoogleLogo({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
   );
 }
 
@@ -177,12 +231,22 @@ export function AvatarStack({ members, meId, max = 5, size }: { members: Member[
 
 // ---------- States ----------
 
-export function PageLoading() {
+/** Placeholder shapes with a shimmer while a page loads. `wide` matches the two-column pages. */
+export function PageLoading({ wide }: { wide?: boolean }) {
   return (
-    <main className="page narrow" aria-busy="true">
-      <div className="skeleton" style={{ height: 48 }} />
-      <div className="skeleton" style={{ height: 120 }} />
-      <div className="skeleton" style={{ height: 220 }} />
+    <main className={`page${wide ? "" : " narrow"}`} aria-busy="true">
+      <div className="row spread">
+        <div className="skeleton" style={{ width: 44, height: 44, borderRadius: 14 }} />
+        <div className="skeleton" style={{ width: 96, height: 44, borderRadius: 14 }} />
+      </div>
+      <div className="stack" style={{ gap: 10 }}>
+        <div className="skeleton" style={{ height: 40, width: "62%", borderRadius: 12 }} />
+        <div className="skeleton" style={{ height: 18, width: "40%", borderRadius: 8 }} />
+      </div>
+      <div className={wide ? "loading-grid" : "stack"}>
+        <div className="skeleton" style={{ height: 260, borderRadius: 24 }} />
+        <div className="skeleton" style={{ height: 180, borderRadius: 24 }} />
+      </div>
       <span className="visually-hidden">Loading…</span>
     </main>
   );

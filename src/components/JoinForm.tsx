@@ -1,9 +1,11 @@
 "use client";
-import { useState, type FormEvent } from "react";
-import { api, ApiError, saveIdentity, type Identity } from "@/lib/client";
+import Link from "next/link";
+import { useRef, useState, type FormEvent } from "react";
+import { api, ApiError, saveIdentity, shake, type Identity } from "@/lib/client";
 import { joinNames, type Member } from "@/lib/outing";
+import { useAccount } from "./account";
 import { PinField } from "./PinField";
-import { AvatarStack, TopBar } from "./ui";
+import { AvatarStack, Icon, TopBar } from "./ui";
 
 type Joined = { group: { slug: string; name: string }; member: Member; token: string };
 
@@ -12,10 +14,13 @@ export function JoinForm({ slug, groupName, members, onJoined }: { slug: string;
   const [name, setName] = useState("");
   const [pinOn, setPinOn] = useState(false);
   const [pin, setPin] = useState("");
-  const [claim, setClaim] = useState<{ name: string; hasPin: boolean } | null>(null);
+  const [claim, setClaim] = useState<{ name: string; hasPin: boolean; hasAccount: boolean; isMine: boolean } | null>(null);
   const [claimPin, setClaimPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const account = useAccount();
+  const signInHref = `/account?next=${encodeURIComponent(`/g/${slug}`)}`;
 
   async function send(body: Record<string, unknown>) {
     setBusy(true);
@@ -34,9 +39,10 @@ export function JoinForm({ slug, groupName, members, onJoined }: { slug: string;
       onJoined(id);
     } catch (err) {
       if (err instanceof ApiError && err.data.exists) {
-        setClaim({ name: String(err.data.name), hasPin: !!err.data.hasPin });
+        setClaim({ name: String(err.data.name), hasPin: !!err.data.hasPin, hasAccount: !!err.data.hasAccount, isMine: !!err.data.isMine });
       } else {
         setError(err instanceof ApiError ? err.message : "Something went wrong.");
+        shake(formRef.current);
       }
       setBusy(false);
     }
@@ -50,8 +56,9 @@ export function JoinForm({ slug, groupName, members, onJoined }: { slug: string;
 
   function submitClaim(e: FormEvent) {
     e.preventDefault();
-    if (claim?.hasPin && claimPin.length !== 4) return setError("Enter your 4-digit PIN.");
-    send({ name: claim!.name, claim: true, pin: claim?.hasPin ? claimPin : undefined });
+    const needPin = claim!.hasPin && !claim!.isMine;
+    if (needPin && claimPin.length !== 4) return setError("Enter your 4-digit PIN.");
+    send({ name: claim!.name, claim: true, pin: needPin ? claimPin : undefined });
   }
 
   const names = members.map((m) => m.name);
@@ -77,14 +84,18 @@ export function JoinForm({ slug, groupName, members, onJoined }: { slug: string;
       </div>
 
       {claim ? (
-        <form className="card fade-in" onSubmit={submitClaim} style={{ gap: 16 }}>
-          <h2>Is that you, {claim.name}?</h2>
+        <form ref={formRef} className="card fade-in" onSubmit={submitClaim} style={{ gap: 16 }}>
+          <h2>{claim.isMine ? `Welcome back, ${claim.name}` : `Is that you, ${claim.name}?`}</h2>
           <p className="muted small">
-            {claim.hasPin
-              ? `${claim.name} protected their name with a PIN. Enter it to continue on this device.`
-              : `Someone called ${claim.name} is already in this group. If it's you on a new device, carry on.`}
+            {claim.isMine
+              ? `${claim.name} is saved to your account, so you can carry on right away.`
+              : claim.hasAccount && !claim.hasPin
+                ? `${claim.name} saved this name to an account. Sign in to that account to continue as ${claim.name}.`
+                : claim.hasPin
+                  ? `${claim.name} protected their name with a PIN. Enter it to continue on this device.`
+                  : `Someone called ${claim.name} is already in this group. If it's you on a new device, carry on.`}
           </p>
-          {claim.hasPin && (
+          {claim.hasPin && !claim.isMine && (
             <div className="field">
               <label htmlFor="claim-pin">Your PIN</label>
               <input id="claim-pin" className="input pin-input" inputMode="numeric" maxLength={4} autoComplete="off" value={claimPin} onChange={(e) => setClaimPin(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="••••" autoFocus />
@@ -95,9 +106,25 @@ export function JoinForm({ slug, groupName, members, onJoined }: { slug: string;
               {error}
             </p>
           )}
-          <button type="submit" className="btn primary block" disabled={busy}>
-            {busy ? "Checking…" : `Yes, I'm ${claim.name}`}
-          </button>
+          {claim.hasAccount && !claim.hasPin && !claim.isMine ? (
+            <Link href={signInHref} className="btn primary block" transitionTypes={["nav-forward"]}>
+              <Icon name="user" size={18} />
+              Sign in to continue
+            </Link>
+          ) : (
+            <button type="submit" className="btn primary block" disabled={busy}>
+              {busy ? <span className="spinner" aria-hidden="true" /> : null}
+              {busy ? "Checking…" : claim.isMine ? `Continue as ${claim.name}` : `Yes, I'm ${claim.name}`}
+            </button>
+          )}
+          {claim.hasAccount && claim.hasPin && !claim.isMine && account.status === "signed-out" && (
+            <p className="tiny muted" style={{ textAlign: "center" }}>
+              Forgot your PIN?{" "}
+              <Link href={signInHref} className="link-btn" style={{ fontSize: "inherit" }} transitionTypes={["nav-forward"]}>
+                Sign in instead
+              </Link>
+            </p>
+          )}
           <button
             type="button"
             className="btn ghost block"
@@ -111,7 +138,7 @@ export function JoinForm({ slug, groupName, members, onJoined }: { slug: string;
           </button>
         </form>
       ) : (
-        <form className="stack fade-in" onSubmit={submit} style={{ gap: 18 }}>
+        <form ref={formRef} className="stack fade-in" onSubmit={submit} style={{ gap: 18 }}>
           <div className="field">
             <label htmlFor="nick">What should we call you?</label>
             <input id="nick" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name or nickname" maxLength={40} autoComplete="nickname" required />
@@ -125,11 +152,22 @@ export function JoinForm({ slug, groupName, members, onJoined }: { slug: string;
           )}
           <div className="stack" style={{ gap: 10 }}>
             <button type="submit" className="btn primary block" disabled={busy}>
+              {busy ? <span className="spinner" aria-hidden="true" /> : null}
               {busy ? "Joining…" : name.trim() ? `Join as ${name.trim()}` : "Join group"}
             </button>
             <p className="tiny muted" style={{ textAlign: "center" }}>
-              No account needed. We&apos;ll remember you on this device.
+              {account.status === "signed-in"
+                ? `You're signed in, so this group will be saved to your account.`
+                : "No account needed. We'll remember you on this device."}
             </p>
+            {account.status === "signed-out" && (
+              <p className="tiny muted" style={{ textAlign: "center" }}>
+                Joined before on another device?{" "}
+                <Link href={signInHref} className="link-btn" style={{ fontSize: "inherit" }} transitionTypes={["nav-forward"]}>
+                  Sign in
+                </Link>
+              </p>
+            )}
           </div>
         </form>
       )}
