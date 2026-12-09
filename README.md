@@ -146,6 +146,8 @@ Use a different value for your local `.env.local` (the setup script makes one fo
 
 Vercel preview links (`*.vercel.app`) can use email sign-in. Google only allows the exact addresses listed in step 4.
 
+Once Google is set up, anyone who already has an email-and-password account can add Google from their account page: **Ways to sign in → Google → Connect**. After that they can sign in either way. The account page also has **Delete account**, which removes the account and its sign-ins but keeps the person's groups on their device.
+
 **3. Password-reset emails.** On the real site, "Forgot password?" needs an email service:
 1. Sign up at [resend.com](https://resend.com) and add `dumdles.com` as a domain. Resend shows a few DNS records. Add them in Cloudflare (**DNS → Records**), with the grey cloud.
 2. Make an API key. Add it in Vercel as `RESEND_API_KEY`, and add `EMAIL_FROM` set to something like `Meetup <hello@dumdles.com>`.

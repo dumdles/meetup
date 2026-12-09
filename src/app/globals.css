@@ -586,3 +586,11 @@ a.card:active { transform: scale(0.985); transition-duration: 0.08s; }
 .mini-more { grid-column: 1 / -1; text-align: center; padding-top: 4px; }
 @keyframes mini-in { from { opacity: 0; transform: scale(0.6); } }
 .save-card > svg { flex: none; color: var(--muted); }
+
+/* ---------- Account: sign-in methods and delete ---------- */
+.method-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.method-row + .method-row { border-top: 1px solid var(--line); }
+.method-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--muted); }
+.danger-zone { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-radius: 20px; border: 1.5px solid color-mix(in srgb, var(--danger) 30%, var(--line)); }
+.danger-zone .btn { flex: none; }
+.delete-facts { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); }

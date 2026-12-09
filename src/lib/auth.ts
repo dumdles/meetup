@@ -36,7 +36,10 @@ function createAuth() {
     },
     account: {
       modelName: "logins",
-      accountLinking: { enabled: true, trustedProviders: ["google"] },
+      // allowDifferentEmails: a signed-in person may connect a Google account with a
+      // different email (they choose to, while signed in). Automatic linking at sign-in
+      // still needs matching, checked emails.
+      accountLinking: { enabled: true, trustedProviders: ["google"], allowDifferentEmails: true },
     },
     verification: { modelName: "verifications" },
     emailAndPassword: {
